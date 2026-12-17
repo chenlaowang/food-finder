@@ -208,18 +208,20 @@
     }
     dislikeHits.forEach(d => reasons.push({ kind: 'warn', text: '避雷词：' + d }));
 
-    // 口味标签（来自店名/类型）只给小额预估分；平台评价里提到口味/菜系的加分更高
-    const tasteAdj = Math.min(18, poiCuisineHits.length * 6)
-      + Math.min(12, poiFlavorHits.length * 4)
+    // 口味标签（来自店名/类型）只给预估分；平台评价里提到口味/菜系的加分更高
+    const tasteAdj = Math.min(24, poiCuisineHits.length * 8)
+      + Math.min(12, poiFlavorHits.length * 6)
       + Math.min(24, evCuisineHits.length * 10)
       + Math.min(18, evFlavorHits.length * 6)
       - Math.min(50, dislikeHits.length * 25);
     const reviewAdj = clamp(sentSum * 16, -34, 34);
     const diversity = platforms.size >= 2 ? 4 : 0;
-    const noEvidence = reviews.length === 0 ? -8 : 0;
-    const distScore = opts.distance == null ? 0 : 12 * Math.max(0, 1 - opts.distance / radius);
+    const distScore = opts.distance == null ? 0 : 20 * Math.max(0, 1 - opts.distance / radius);
 
-    const score = clamp(Math.round(15 + tasteAdj + reviewAdj + diversity + noEvidence + distScore + priceAdj), 0, 100);
+    // 没有任何平台评价的候选最多 62 分（橙色）：只有平台口碑才能送进绿色区间
+    let raw = 34 + tasteAdj + reviewAdj + diversity + distScore + priceAdj;
+    if (reviews.length === 0) raw = Math.min(raw, 62);
+    const score = clamp(Math.round(raw), 0, 100);
     return {
       score,
       reasons,

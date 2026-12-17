@@ -66,8 +66,10 @@ assert.equal(E.detectPlatform('今天吃了火锅'), '');
 // 高德只提供候选信息：没有平台评价不应拿高分，有平台好评应显著拉分
 const bare = E.scorePOI(hotpot, profile, [], { distance: 200, radius: 1500 });
 const backed = E.scorePOI(hotpot, profile, [{ platform: '大众点评', text: '锅底香辣过瘾，牛肉很新鲜，强烈推荐' }], { distance: 200, radius: 1500 });
-assert.ok(bare.score <= 60, '只有高德候选信息不应拿高分: ' + bare.score);
+assert.ok(bare.score <= 62, '只有高德候选信息最多 62 分（橙色档，不能进绿色）: ' + bare.score);
+assert.ok(bare.score >= 40, '匹配口味且距离近的候选应落在黄/橙档而不是灰档: ' + bare.score);
 assert.ok(backed.score - bare.score >= 20, `平台证据应显著拉分: ${bare.score} vs ${backed.score}`);
+assert.ok(backed.score >= 70, '有平台好评应能进绿色档: ' + backed.score);
 assert.ok(bare.reasons.some(r => r.kind === 'warn' && r.text.includes('暂无')), '无平台评价应提示');
 assert.ok(backed.reasons.some(r => r.kind === 'good' && r.text.includes('大众点评')), '有评价应标注平台');
 

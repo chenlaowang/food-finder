@@ -816,7 +816,10 @@
   const helperForm = $('#helperForm');
 
   function renderHelperState() {
-    helperStateEl.textContent = helperReady ? '本地助手已连接' : '本地助手未连接';
+    helperStateEl.textContent = helperReady ? '本地助手已连接' : '本地助手未连接 · 点此启动';
+    helperStateEl.title = helperReady
+      ? '“自动搜口碑”可用；保持 start.bat 黑窗口开着'
+      : '点这里查看启动方法（双击 food-finder\\start.bat）';
     helperStateEl.classList.toggle('ok', helperReady);
   }
 
@@ -837,6 +840,13 @@
   function openHelperDlg() {
     if (helperDlg.showModal) helperDlg.showModal(); else helperDlg.setAttribute('open', '');
   }
+  helperStateEl.addEventListener('click', () => {
+    if (helperReady) {
+      setStatus('本地助手已连接（http://127.0.0.1:8787）。直接点卡片上的“自动搜口碑”即可。');
+    } else {
+      openHelperDlg();
+    }
+  });
   $('#helperClose').addEventListener('click', () => {
     if (helperDlg.close) helperDlg.close(); else helperDlg.removeAttribute('open');
   });

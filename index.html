@@ -248,7 +248,8 @@
 
   /* ---------- 工具栏 / 状态 ---------- */
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  #helperState { margin-left: auto; }
+  #helperState { margin-left: auto; cursor: pointer; font-family: inherit; line-height: 1.6; }
+  #helperState:hover { border-color: var(--accent); color: var(--accent); }
   .src.ok { color: #187a4b; border-color: #bfe6d0; background: var(--green-bg); }
   .status {
     font-size: 12.5px;
@@ -643,7 +644,7 @@
       <button id="btnImport" class="btn sm" type="button">从分享文本导入</button>
       <button id="btnAdd" class="btn sm" type="button">＋ 手动添加店铺</button>
       <button id="btnDemo" class="btn sm" type="button">载入示例</button>
-      <span id="helperState" class="src" title="“自动搜口碑”需要本地助手（start.bat / node server.js）">检测本地助手中…</span>
+      <button id="helperState" type="button" class="src" title="“自动搜口碑”需要本地助手：点这里看启动方法（双击 food-finder\start.bat）">检测本地助手中…</button>
     </div>
 
     <div id="status" class="status">默认中心：成都市中心。</div>
@@ -705,16 +706,16 @@
 
 <dialog id="helperDlg">
   <form id="helperForm">
-    <h3>需要先启动本地“搜口碑”助手</h3>
-    <p>浏览器不能直接跨域抓平台内容，需要在你电脑上跑一个零依赖的小助手（Node.js）：</p>
+    <h3>启动本地“搜口碑”助手</h3>
+    <p>“自动搜口碑”需要在你电脑上跑一个零依赖小助手（Node.js），任选一种方式启动：</p>
     <ol>
-      <li>打开 <code>food-finder</code> 文件夹</li>
-      <li>双击 <b>start.bat</b>（或在终端执行 <code>node server.js</code>）</li>
-      <li>回到本页点“重试”，再点卡片上的“自动搜口碑”</li>
+      <li>打开文件夹 <code>C:\Users\陈鹏\food-finder</code>，双击 <b>start.bat</b>（推荐）</li>
+      <li>或在该文件夹的终端执行 <code>node server.js</code></li>
     </ol>
-    <p class="hint">助手运行在 <code>http://localhost:8787</code>，保持黑色窗口开着；它启动后也会直接打开本地页面，GitHub Pages 页面同样能连上它。</p>
+    <p class="hint">启动后保持黑色窗口开着，再点下面“重试”。如果线上页面一直连不上（浏览器拦截本地网络），直接点“打开本地页面”。助手地址：<code>http://127.0.0.1:8787</code></p>
     <div class="dlg-actions">
-      <button id="helperClose" class="btn" type="button">先不用</button>
+      <a class="btn" href="http://127.0.0.1:8787/" target="_blank" rel="noopener">打开本地页面</a>
+      <button id="helperClose" class="btn" type="button">关闭</button>
       <button id="helperRetry" class="btn primary" type="submit">重试</button>
     </div>
   </form>
