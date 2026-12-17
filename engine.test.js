@@ -57,4 +57,18 @@ const tokyo = E.wgsToGcj(35.68, 139.76);
 assert.equal(tokyo.lat, 35.68);
 assert.equal(tokyo.lon, 139.76);
 
+// 平台识别（从分享文本/链接）
+assert.equal(E.detectPlatform('xx发布了一篇小红书笔记 http://xhslink.com/aBc'), '小红书');
+assert.equal(E.detectPlatform('5.28 复制打开抖音 https://v.douyin.com/xyz/'), '抖音');
+assert.equal(E.detectPlatform('【陶德砂锅】 https://www.dianping.com/shop/123'), '大众点评');
+assert.equal(E.detectPlatform('今天吃了火锅'), '');
+
+// 高德只提供候选信息：没有平台评价不应拿高分，有平台好评应显著拉分
+const bare = E.scorePOI(hotpot, profile, [], { distance: 200, radius: 1500 });
+const backed = E.scorePOI(hotpot, profile, [{ platform: '大众点评', text: '锅底香辣过瘾，牛肉很新鲜，强烈推荐' }], { distance: 200, radius: 1500 });
+assert.ok(bare.score <= 60, '只有高德候选信息不应拿高分: ' + bare.score);
+assert.ok(backed.score - bare.score >= 20, `平台证据应显著拉分: ${bare.score} vs ${backed.score}`);
+assert.ok(bare.reasons.some(r => r.kind === 'warn' && r.text.includes('暂无')), '无平台评价应提示');
+assert.ok(backed.reasons.some(r => r.kind === 'good' && r.text.includes('大众点评')), '有评价应标注平台');
+
 console.log('engine tests passed ✔');

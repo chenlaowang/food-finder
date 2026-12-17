@@ -244,9 +244,9 @@
     const typeWords = String(p.type || '').split(';').join(' ');
     const cuisines = E.detectTags(p.name + ' ' + typeWords);
     CUISINES.forEach(c => { if (typeWords.includes(c) && !cuisines.includes(c)) cuisines.push(c); });
+    // 只取高德的店名/类型/位置（+ 参考人均用于预算），不用高德评分或推荐排序
     const biz = p.biz_ext || {};
     const cost = parseFloat(biz.cost);
-    const rating = parseFloat(biz.rating);
     const typeParts = String(p.type || '').split(';').filter(Boolean);
     return {
       id: 'amap:' + p.id,
@@ -254,7 +254,6 @@
       lat, lon,
       cuisines,
       price: isNaN(cost) || cost <= 0 ? undefined : Math.round(cost),
-      rating: isNaN(rating) || rating <= 0 ? undefined : rating,
       address: typeof p.address === 'string' ? p.address : '',
       source: 'amap',
       manual: false,
@@ -431,9 +430,15 @@
     if (cuis.length) metaBits.push(cuis.join(' / '));
     else if (poi.amenityLabel) metaBits.push(poi.amenityLabel);
     metaBits.push('距你 ' + fmtDist(distance));
-    if (typeof poi.price === 'number' && poi.price > 0) metaBits.push('人均 ¥' + poi.price);
-    if (typeof poi.rating === 'number' && poi.rating > 0) metaBits.push('高德评分 ' + poi.rating);
-    const source = poi.source === 'amap' ? '高德' : poi.demo ? '示例' : '手记';
+    if (typeof poi.price === 'number' && poi.price > 0) metaBits.push('参考人均 ¥' + poi.price);
+    if (reviews.length) metaBits.push('平台评价 ' + reviews.length + ' 条');
+    const source = poi.source === 'amap' ? '高德候选' : poi.demo ? '示例' : '手记';
+    const q = encodeURIComponent(poi.name);
+    const platformLinks = [
+      ['小红书', 'https://www.xiaohongshu.com/search_result?keyword=' + q],
+      ['抖音', 'https://www.douyin.com/search/' + q],
+      ['大众点评', 'https://www.dianping.com/search/keyword/0/0_' + q],
+    ].map(([label, href]) => '<a class="btn sm link" href="' + href + '" target="_blank" rel="noopener" title="在' + label + '搜索「' + esc(poi.name) + '」">' + label + ' ↗</a>').join('');
 
     const reasonsHtml = info.reasons.map(r => '<span class="reason ' + r.kind + '">' + esc(r.text) + '</span>').join('');
     let reviewsHtml = '';
@@ -455,7 +460,7 @@
       '</div></div>' +
       '<div class="reasons">' + reasonsHtml + '</div>' +
       reviewsHtml +
-      '<div class="actions">' +
+      '<div class="actions">' + platformLinks +
       '<button type="button" class="btn sm" data-action="toggle-review" data-id="' + esc(poi.id) + '">' + (expanded ? '收起评价输入' : '＋ 贴入/添加平台评价') + '</button>' +
       (poi.manual ? '<button type="button" class="btn sm danger" data-action="del-poi" data-id="' + esc(poi.id) + '">删除店铺</button>' : '') +
       '</div>' +
@@ -465,9 +470,10 @@
 
   function emptyHtml() {
     return '<div class="empty">这里还没有结果。<br>' +
-      '① 填高德 Key 后点“搜索附近美食”；<br>' +
-      '② 或把地图拖到店的位置，点“手动添加店铺”；<br>' +
-      '③ 也可以先点“载入示例”看看个性化排序的效果。</div>';
+      '① 填高德 Key 点“搜索附近美食”，高德只负责找出附近的店名和位置；<br>' +
+      '② 点卡片上的 小红书 / 抖音 / 大众点评 按钮看评价，复制分享文本；<br>' +
+      '③ 点“从分享文本导入”整段粘贴，自动识别平台、匹配店名并重新排序。<br>' +
+      '没有 Key 也可以点地图 + “手动添加店铺”，或先“载入示例”。</div>';
   }
 
   function renderResults() {
@@ -505,6 +511,15 @@
       rerank();
       setStatus('已删除手记店铺。');
     }
+  });
+
+  // 贴入分享文案/链接时自动切换平台
+  resultsEl.addEventListener('input', (e) => {
+    const form = e.target.closest('.review-form');
+    if (!form) return;
+    if (e.target.name !== 'text' && e.target.name !== 'url') return;
+    const p = E.detectPlatform(e.target.value);
+    if (p) form.elements['platform'].value = p;
   });
 
   resultsEl.addEventListener('submit', (e) => {
@@ -621,7 +636,7 @@
     if (state.loading) return;
     if (!state.amapKey) {
       $('#sourceBox').open = true;
-      setStatus('还没填高德 Key：在“数据源设置”里填入免费的高德 Web 服务 Key 才能搜索附近餐厅。不填也可以：点地图 + “手动添加店铺” + 贴入评价，或先“载入示例”。');
+      setStatus('还没填高德 Key：在“数据源设置”里填入免费的高德 Web 服务 Key，才能搜出附近的候选店名（高德只负责找店，不参与打分）。不填也可以：点地图 + “手动添加店铺” + 导入分享文本，或先“载入示例”。');
       return;
     }
     state.loading = true;
@@ -631,7 +646,7 @@
       const pois = await amapAround(state.amapKey);
       state.amap = pois;
       setStatus(pois.length
-        ? '附近找到 ' + pois.length + ' 家餐厅（高德数据）。可贴入小红书/抖音评价，让它更懂你的口味。'
+        ? '附近找到 ' + pois.length + ' 家候选店（高德只提供店名和位置，不代表推荐）。点卡片上的平台按钮看评价，复制分享文本后用“从分享文本导入”贴回来，排名才算数。'
         : '这个范围没搜到餐厅，试试扩大半径或换个中心。');
     } catch (err) {
       setStatus('高德查询失败：' + (err && err.message || '网络错误') + '。');
@@ -674,6 +689,86 @@
     if (addDlg.close) addDlg.close();
     rerank();
     setStatus('已添加手记店铺「' + name + '」，可继续贴入平台评价。');
+  });
+
+  /* =========================================================
+     从分享文本批量导入平台评价
+     ========================================================= */
+  const importDlg = $('#importDlg');
+  const importForm = $('#importForm');
+
+  // 把整段粘贴文本切成若干条：含链接的行结束一条；完全没有链接时每行一条
+  function splitImportEntries(raw) {
+    const lines = String(raw || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const out = [];
+    let cur = [];
+    let sawUrl = false;
+    for (const line of lines) {
+      cur.push(line);
+      if (/https?:\/\//i.test(line)) { sawUrl = true; out.push(cur.join('\n')); cur = []; }
+    }
+    if (cur.length) out.push(cur.join('\n'));
+    return sawUrl ? out : lines;
+  }
+
+  function matchPoiByName(text) {
+    let best = null, bestLen = 0;
+    state.pois.forEach(({ poi }) => {
+      const names = [poi.name, poi.name.replace(/[（(][^）)]*[）)]/g, '').trim()];
+      names.forEach(n => {
+        if (n && n.length >= 2 && text.includes(n) && n.length > bestLen) { best = poi; bestLen = n.length; }
+      });
+    });
+    return best;
+  }
+
+  $('#btnImport').addEventListener('click', () => {
+    const sel = importForm.elements['target'];
+    sel.innerHTML = '<option value="">按文本里出现的店名自动匹配</option>' +
+      state.pois.map(x => '<option value="' + esc(x.poi.id) + '">全部挂到：' + esc(x.poi.name) + '</option>').join('');
+    if (importDlg.showModal) importDlg.showModal(); else importDlg.setAttribute('open', '');
+  });
+  $('#importCancel').addEventListener('click', () => { if (importDlg.close) importDlg.close(); else importDlg.removeAttribute('open'); });
+
+  importForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const el = importForm.elements;
+    const targetId = el['target'].value;
+    const entries = splitImportEntries(el['text'].value);
+    const touched = new Set();
+    const skipped = [];
+    let added = 0;
+    entries.forEach(raw => {
+      const urlMatch = raw.match(/https?:\/\/[^\s，。；、]+/i);
+      const url = urlMatch ? urlMatch[0] : '';
+      const text = raw.replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (text.length < 4) return;
+      const platform = E.detectPlatform(raw) || '其他';
+      let poi = null;
+      if (targetId) {
+        const item = state.pois.find(x => x.poi.id === targetId);
+        poi = item ? item.poi : null;
+      } else {
+        poi = matchPoiByName(raw);
+      }
+      if (!poi) { skipped.push(text.slice(0, 14)); return; }
+      if (!state.reviews[poi.id]) state.reviews[poi.id] = [];
+      state.reviews[poi.id].push({ platform, text: text.slice(0, 400), url, ts: Date.now(), imported: true });
+      added++;
+      touched.add(poi.id);
+    });
+    if (!added) {
+      setStatus(skipped.length
+        ? '有 ' + skipped.length + ' 段文本没匹配到当前列表里的店名（如“' + skipped[0] + '…”）。可以先把目标店选成“全部挂到：某家店”，或先搜出/添加那家店。'
+        : '没识别到有效文本，把 App 里“复制链接”的整段文字贴进来试试。');
+      return;
+    }
+    store.set(KEY.reviews, state.reviews);
+    importForm.reset();
+    if (importDlg.close) importDlg.close();
+    rerank();
+    setStatus('已导入 ' + added + ' 条平台评价，涉及 ' + touched.size + ' 家店，排名已重新计算。' +
+      (skipped.length ? '另有 ' + skipped.length + ' 段没匹配到店名：' + skipped.join('、') : ''));
   });
 
   /* =========================================================
@@ -749,5 +844,5 @@
   map.setView(state.center.lat, state.center.lon, 15);
   rerank();
   if (state.manual.some(m => m.demo)) $('#btnDemo').textContent = '清除示例';
-  setStatus('默认中心：成都市中心。填高德 Key 可搜附近餐厅；不填也能点地图 + 手动添加店铺，或先“载入示例”体验。');
+  setStatus('默认中心：成都市中心。高德只负责搜出附近的店名/位置；推荐排序由你贴入的小红书/抖音/大众点评内容 + 口味画像决定。可先“载入示例”看效果。');
 })();

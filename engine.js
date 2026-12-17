@@ -69,6 +69,19 @@
     return tags;
   }
 
+  // 从分享文本 / 链接判断来源平台
+  function detectPlatform(text) {
+    const s = String(text || '');
+    const low = s.toLowerCase();
+    if (/xhslink\.com|xiaohongshu\.com/.test(low)) return '小红书';
+    if (/douyin\.com|iesdouyin/.test(low)) return '抖音';
+    if (/dianping\.com|meituan\.com|meituan\.net/.test(low)) return '大众点评';
+    if (s.includes('小红书') && !s.includes('抖音') && !s.includes('点评')) return '小红书';
+    if (s.includes('抖音')) return '抖音';
+    if (s.includes('大众点评') || s.includes('点评')) return '大众点评';
+    return '';
+  }
+
   function analyzeText(text) {
     const low = String(text || '').toLowerCase();
     const tags = detectTags(low);
@@ -138,11 +151,18 @@
     reviews = reviews || [];
 
     const analyses = reviews.map(r => Object.assign({ review: r }, analyzeText(r.text || '')));
-    const allTags = new Set(poi.cuisines || []);
-    analyses.forEach(a => a.tags.forEach(t => allTags.add(t)));
+    // 高德只提供店名/类型/位置这类候选信息；平台评价文本才是口碑证据。
+    const poiTags = new Set(poi.cuisines || []);
+    const evTags = new Set();
+    analyses.forEach(a => a.tags.forEach(t => evTags.add(t)));
+    const allTags = new Set([...poiTags, ...evTags]);
 
-    const cuisineHits = likedCuisines.filter(t => allTags.has(t));
-    const flavorHits = likedFlavors.filter(t => allTags.has(t));
+    const poiCuisineHits = likedCuisines.filter(t => poiTags.has(t));
+    const poiFlavorHits = likedFlavors.filter(t => poiTags.has(t));
+    const evCuisineHits = likedCuisines.filter(t => evTags.has(t) && !poiTags.has(t));
+    const evFlavorHits = likedFlavors.filter(t => evTags.has(t) && !poiTags.has(t));
+    const cuisineHits = [...new Set([...poiCuisineHits, ...evCuisineHits])];
+    const flavorHits = [...new Set([...poiFlavorHits, ...evFlavorHits])];
 
     const fullText = reviews.map(r => r.text || '').join('\n') + '\n' + (poi.name || '');
     const dislikeHits = dislikes.filter(d => fullText.includes(d));
@@ -160,34 +180,41 @@
     });
 
     const reasons = [];
+    if (cuisineHits.length) reasons.push({ kind: 'good', text: '口味匹配：' + cuisineHits.join('、') });
+    if (flavorHits.length) reasons.push({ kind: 'good', text: '风味匹配：' + flavorHits.join('、') });
+    if (reviews.length) {
+      const pfs = [...platforms].join('/') || '平台';
+      if (posReviews > negReviews) reasons.push({ kind: 'good', text: `${pfs} 评价偏正面（${posReviews} 条）` });
+      else if (negReviews > posReviews) reasons.push({ kind: 'warn', text: `${pfs} 有 ${negReviews} 条负面评价` });
+      else if (posReviews && negReviews) reasons.push({ kind: 'warn', text: '平台评价褒贬不一' });
+      else reasons.push({ kind: 'plain', text: `已有 ${reviews.length} 条平台评价` });
+    } else {
+      reasons.push({ kind: 'warn', text: '暂无小红书/抖音/点评评价，仅按店名和类型预估' });
+    }
     let priceAdj = 0;
     if (typeof poi.price === 'number' && poi.price > 0) {
       if (budget > 0) {
         const over = poi.price > budget;
         priceAdj = over ? -15 : 6;
-        reasons.push({ kind: over ? 'warn' : 'good', text: over ? `人均 ¥${poi.price}，超出预算` : `人均 ¥${poi.price}，在预算内` });
+        reasons.push({ kind: over ? 'warn' : 'good', text: over ? `参考人均 ¥${poi.price}，超出预算` : `参考人均 ¥${poi.price}，在预算内` });
       } else {
-        reasons.push({ kind: 'plain', text: `人均 ¥${poi.price}` });
+        reasons.push({ kind: 'plain', text: `参考人均 ¥${poi.price}` });
       }
-    }
-    if (cuisineHits.length) reasons.unshift({ kind: 'good', text: '口味匹配：' + cuisineHits.join('、') });
-    if (flavorHits.length) reasons.push({ kind: 'good', text: '风味匹配：' + flavorHits.join('、') });
-    if (reviews.length) {
-      const pfs = [...platforms].join('/') || '评价';
-      if (posReviews > negReviews) reasons.push({ kind: 'good', text: `${pfs} 评价偏正面（${posReviews} 条）` });
-      else if (negReviews > posReviews) reasons.push({ kind: 'warn', text: `有 ${negReviews} 条负面评价` });
-      else if (posReviews && negReviews) reasons.push({ kind: 'warn', text: '评价褒贬不一' });
     }
     dislikeHits.forEach(d => reasons.push({ kind: 'warn', text: '避雷词：' + d }));
 
-    const tasteAdj = Math.min(42, cuisineHits.length * 14)
-      + Math.min(24, flavorHits.length * 8)
+    // 口味标签（来自店名/类型）只给小额预估分；平台评价里提到口味/菜系的加分更高
+    const tasteAdj = Math.min(18, poiCuisineHits.length * 6)
+      + Math.min(12, poiFlavorHits.length * 4)
+      + Math.min(24, evCuisineHits.length * 10)
+      + Math.min(18, evFlavorHits.length * 6)
       - Math.min(50, dislikeHits.length * 25);
     const reviewAdj = clamp(sentSum * 16, -34, 34);
     const diversity = platforms.size >= 2 ? 4 : 0;
-    const distScore = opts.distance == null ? 0 : 20 * Math.max(0, 1 - opts.distance / radius);
+    const noEvidence = reviews.length === 0 ? -8 : 0;
+    const distScore = opts.distance == null ? 0 : 12 * Math.max(0, 1 - opts.distance / radius);
 
-    const score = clamp(Math.round(25 + tasteAdj + reviewAdj + diversity + distScore + priceAdj), 0, 100);
+    const score = clamp(Math.round(15 + tasteAdj + reviewAdj + diversity + noEvidence + distScore + priceAdj), 0, 100);
     return {
       score,
       reasons,
@@ -204,6 +231,7 @@
     POS_WORDS,
     NEG_WORDS,
     detectTags,
+    detectPlatform,
     analyzeText,
     wgsToGcj,
     scorePOI,
