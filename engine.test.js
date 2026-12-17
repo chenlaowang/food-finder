@@ -1,0 +1,60 @@
+const assert = require('node:assert/strict');
+const E = require('./engine.js');
+
+// 文本分析：标签 + 情绪（含否定词不被误判）
+const good = E.analyzeText('这家火锅麻辣鲜香，毛肚很新鲜，强烈推荐！');
+assert.ok(good.tags.includes('火锅'), '应识别出火锅');
+assert.ok(good.tags.includes('辣'), '应识别出辣');
+assert.ok(good.mood > 0, '好评 mood 应为正');
+
+const bad = E.analyzeText('踩雷了，太油太咸，不推荐');
+assert.ok(bad.mood < 0, '差评 mood 应为负');
+assert.ok(bad.neg.includes('不推荐'), '不推荐不应被算成正向');
+
+const negated = E.analyzeText('清爽不油腻，味道清淡');
+assert.ok(negated.mood > 0, '“不油腻”应算正向');
+
+// 个性化打分：喜欢的口味 + 好评 > 不喜欢 + 差评
+const profile = { likedCuisines: ['火锅'], likedFlavors: ['辣'], dislikes: ['香菜'], budget: 100 };
+const hotpot = { id: 'a', name: '老火锅', cuisines: ['火锅'], price: 80 };
+const salad = { id: 'b', name: '轻食沙拉', cuisines: ['素食'], price: 50 };
+const s1 = E.scorePOI(hotpot, profile, [{ platform: '小红书', text: '麻辣火锅绝了，强烈推荐，不踩雷' }], { distance: 200, radius: 1500 });
+const s2 = E.scorePOI(salad, profile, [{ platform: '抖音', text: '难吃，踩雷了，太油，不推荐' }], { distance: 1200, radius: 1500 });
+assert.ok(s1.score > s2.score, `火锅应排在前面: ${s1.score} vs ${s2.score}`);
+assert.ok(s1.reasons.some(r => r.kind === 'good' && r.text.includes('火锅')), '应给出匹配理由');
+assert.ok(s2.reasons.some(r => r.kind === 'warn'), '差评应给出警示');
+
+// 避雷词惩罚
+const clean = E.scorePOI(hotpot, profile, [{ platform: '小红书', text: '火锅好吃，强烈推荐' }], { distance: 200, radius: 1500 });
+const cilantro = E.scorePOI(hotpot, profile, [{ platform: '小红书', text: '火锅好吃，强烈推荐，就是香菜太多了' }], { distance: 200, radius: 1500 });
+assert.ok(cilantro.score <= clean.score, '命中避雷词不应更高');
+assert.ok(cilantro.reasons.some(r => r.kind === 'warn' && r.text.includes('香菜')), '应提示避雷词');
+
+// 预算
+const cheap = { id: 'c', name: '小面', cuisines: [], price: 20 };
+const pricey = { id: 'd', name: '大餐', cuisines: [], price: 300 };
+const p1 = E.scorePOI(cheap, profile, [], { distance: 100, radius: 1500 });
+const p2 = E.scorePOI(pricey, profile, [], { distance: 100, radius: 1500 });
+assert.ok(p1.score > p2.score, '预算内应加分、超预算应扣分');
+
+// 多平台加成分
+const one = E.scorePOI(hotpot, profile, [{ platform: '小红书', text: '好吃' }], { distance: 200, radius: 1500 });
+const two = E.scorePOI(hotpot, profile, [{ platform: '小红书', text: '好吃' }, { platform: '抖音', text: '好吃' }], { distance: 200, radius: 1500 });
+assert.ok(two.score > one.score, '多平台评价应略加分');
+
+// 高德 POI 类型字符串 → 口味标签
+const hd = E.detectTags('餐饮服务;中餐厅;四川菜(川菜) 蜀大侠火锅');
+assert.ok(hd.includes('川菜') && hd.includes('火锅'), '类型/店名应识别出川菜、火锅');
+assert.ok(E.detectTags('餐饮服务;中餐厅;火锅店;火锅店').includes('火锅'), '高德火锅类型应识别');
+assert.ok(E.detectTags('餐饮服务;中餐厅;日本料理').includes('日料'), '日本料理应识别为日料');
+assert.ok(E.detectTags('餐饮服务;咖啡厅;咖啡厅').includes('咖啡'), '咖啡厅应识别为咖啡');
+
+// WGS-84 → GCJ-02（国内偏移几百米，国外不变）
+const gcj = E.wgsToGcj(30.6586, 104.0648);
+assert.ok(Math.abs(gcj.lat - 30.6586) > 0.0005 && Math.abs(gcj.lon - 104.0648) > 0.0005, '国内坐标应有 GCJ 偏移');
+assert.ok(Math.abs(gcj.lat - 30.6586) < 0.01 && Math.abs(gcj.lon - 104.0648) < 0.01, '偏移量应在合理范围');
+const tokyo = E.wgsToGcj(35.68, 139.76);
+assert.equal(tokyo.lat, 35.68);
+assert.equal(tokyo.lon, 139.76);
+
+console.log('engine tests passed ✔');
