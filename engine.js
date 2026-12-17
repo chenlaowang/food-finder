@@ -39,10 +39,11 @@
     '宝藏', '正宗', '地道', '新鲜', '很香', '好香', '香喷喷', '满足', '舒服', '回购',
     '性价比高', '性价比', '实惠', '分量足', '量大', '干净', '热情', 'yyds', '爱了',
     '不错', '惊喜', '细腻', '鲜嫩', '很嫩', '酥脆', '过瘾', '上头', '太赞', '一绝',
-    '天花板', '值得',
+    '天花板', '值得', '还行', '味道不错', '对胃', '味美价廉',
   ];
   const NEG_WORDS = [
-    '不好吃', '难吃', '踩雷', '避雷', '失望', '太咸', '太油', '油腻', '一般般', '一般',
+    '没有多好吃', '没那么好吃', '不太好吃', '不好吃', '难吃', '不怎么样', '名不副实', '踩坑',
+    '踩雷', '避雷', '失望', '太咸', '太油', '油腻', '一般般', '一般',
     '不推荐', '排队太久', '排队久', '服务差', '不新鲜', '拉肚子', '刺客', '偏贵', '太贵',
     '不划算', '预制菜', '态度差', '不会再', '敷衍', '凉了', '太重口', '太腻', '齁',
     '不干净', '脏', '腥', '柴',
@@ -55,7 +56,11 @@
     '小红书': 1,
     '抖音': 1,
     '大众点评': 1.2,
+    '美团': 1.2,
+    'B站视频': 0.9,
+    '头条网友': 0.9,
     '朋友推荐': 1.1,
+    '综合': 0.8,
     '其他': 0.8,
   };
 
@@ -226,6 +231,29 @@
     };
   }
 
+  // 汇总一组评价的关键词与正负面词（卡片上的“口碑摘要”）
+  function summarize(reviews) {
+    const pos = {}, neg = {}, tags = {};
+    let posTotal = 0, negTotal = 0;
+    const platforms = new Set();
+    (reviews || []).forEach(r => {
+      const a = analyzeText(r.text || '');
+      a.pos.forEach(w => { pos[w] = (pos[w] || 0) + 1; posTotal++; });
+      a.neg.forEach(w => { neg[w] = (neg[w] || 0) + 1; negTotal++; });
+      a.tags.forEach(t => { tags[t] = (tags[t] || 0) + 1; });
+      if (r.platform) platforms.add(r.platform);
+    });
+    const top = (obj, n) => Object.entries(obj).sort((x, y) => y[1] - x[1]).slice(0, n).map(e => e[0]);
+    const keywords = [...top(tags, 4), ...top(pos, 3)];
+    return {
+      keywords: [...new Set(keywords)].slice(0, 6),
+      warnings: top(neg, 4),
+      posTotal,
+      negTotal,
+      platforms: [...platforms],
+    };
+  }
+
   return {
     TAG_LEXICON,
     POS_WORDS,
@@ -233,6 +261,7 @@
     detectTags,
     detectPlatform,
     analyzeText,
+    summarize,
     wgsToGcj,
     scorePOI,
   };

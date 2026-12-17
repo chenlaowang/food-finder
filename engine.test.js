@@ -71,4 +71,18 @@ assert.ok(backed.score - bare.score >= 20, `平台证据应显著拉分: ${bare.
 assert.ok(bare.reasons.some(r => r.kind === 'warn' && r.text.includes('暂无')), '无平台评价应提示');
 assert.ok(backed.reasons.some(r => r.kind === 'good' && r.text.includes('大众点评')), '有评价应标注平台');
 
+// “没有多好吃 / 还行” 这类表达
+const meh = E.analyzeText('超火的火锅，还行，没有多好吃');
+assert.ok(meh.mood <= 0, '“还行，没有多好吃”不应判成明显好评: ' + meh.mood);
+
+// 口碑摘要：关键词 + 正负面词统计
+const sum = E.summarize([
+  { platform: '头条网友', text: '味道不错，砂锅很香，就是排队太久' },
+  { platform: '小红书', text: '强烈推荐，味道不错，环境干净' },
+]);
+assert.ok(sum.keywords.length > 0, '应有关键词');
+assert.ok(sum.keywords.includes('味道不错'), '正面词应进入关键词: ' + sum.keywords.join(','));
+assert.ok(sum.warnings.includes('排队太久'), '差评词应进入 warnings');
+assert.ok(sum.platforms.includes('小红书') && sum.platforms.includes('头条网友'), '应统计平台');
+
 console.log('engine tests passed ✔');

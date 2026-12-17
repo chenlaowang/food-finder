@@ -211,8 +211,45 @@
   details.profile summary .src { margin-left: auto; font-weight: 400; }
   details.profile summary::before { flex: 0 0 auto; }
 
+  .summary {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #5c5249;
+    background: #fff8ef;
+    border: 1px dashed #ead9c4;
+    border-radius: 8px;
+    padding: 5px 8px;
+    line-height: 1.7;
+    word-break: break-word;
+  }
+  .summary b { color: var(--ink); }
+  .summary .warn { color: var(--warn-ink); }
+  .legend {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: #5c5249;
+    background: rgba(255, 255, 255, .88);
+    padding: 3px 8px;
+    border-radius: 7px;
+    pointer-events: none;
+  }
+  .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-left: 4px; }
+  .legend .t85 { background: #0f7a49; }
+  .legend .t70 { background: #1e9e63; }
+  .legend .t55 { background: #e8592a; }
+  .legend .t40 { background: #d9a400; }
+  .legend .t0 { background: #8a8577; }
+
   /* ---------- 工具栏 / 状态 ---------- */
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #helperState { margin-left: auto; }
+  .src.ok { color: #187a4b; border-color: #bfe6d0; background: var(--green-bg); }
   .status {
     font-size: 12.5px;
     color: #6b5d51;
@@ -262,9 +299,11 @@
     line-height: 1;
   }
   .score small { font-size: 10px; font-weight: 500; opacity: .75; margin-top: 2px; }
-  .score.hi { background: var(--green-bg); color: var(--green); }
-  .score.mid { background: var(--orange-bg); color: #d3551f; }
-  .score.lo { background: #f0ece6; color: #7c7167; }
+  .score.t85 { background: #d4f0e0; color: #0f7a49; }
+  .score.t70 { background: #e7f6ee; color: #1e9e63; }
+  .score.t55 { background: #fff1e6; color: #d3551f; }
+  .score.t40 { background: #fff7cc; color: #8a6d00; }
+  .score.t0 { background: #f0ece6; color: #7c7167; }
   .card-title { flex: 1; min-width: 0; }
   .name {
     font-size: 15.5px;
@@ -397,9 +436,11 @@
     transition: transform .12s;
   }
   .pin:hover { transform: translate(-50%, -120%) scale(1.1); }
-  .pin.hi { background: var(--green); }
-  .pin.mid { background: var(--accent); }
-  .pin.lo { background: #8a8577; }
+  .pin.t85 { background: #0f7a49; }
+  .pin.t70 { background: #1e9e63; }
+  .pin.t55 { background: #e8592a; }
+  .pin.t40 { background: #d9a400; color: #3b2f00; }
+  .pin.t0 { background: #8a8577; }
   .pin.sel {
     transform: translate(-50%, -120%) scale(1.15);
     outline: 3px solid var(--ink);
@@ -507,6 +548,20 @@
   #importForm select { height: 36px; }
   #importForm textarea { resize: vertical; line-height: 1.5; }
   #importForm select:focus, #importForm textarea:focus { border-color: var(--accent); }
+  dialog#helperDlg {
+    border: 0;
+    border-radius: 16px;
+    padding: 0;
+    width: min(450px, calc(100vw - 32px));
+    box-shadow: 0 18px 50px rgba(40, 25, 10, .28);
+    color: var(--ink);
+  }
+  dialog#helperDlg::backdrop { background: rgba(30, 20, 10, .38); }
+  #helperForm { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+  #helperForm h3 { margin: 0; font-size: 17px; }
+  #helperForm p, #helperForm ol { margin: 0; font-size: 13px; line-height: 1.7; color: #5c5249; }
+  #helperForm ol { padding-left: 20px; }
+  #helperForm code { background: #f5f1eb; padding: 1px 5px; border-radius: 5px; font-size: 12px; }
 
   /* ---------- 窄屏 ---------- */
   @media (max-width: 840px) {
@@ -578,7 +633,7 @@
       </div>
       <p class="hint">
         高德只用来<strong>搜出附近的店名和位置</strong>（候选发现），高德评分/推荐不参与排序。<br>
-        排序来自你贴入的<strong>小红书 / 抖音 / 大众点评</strong>内容 + 你的口味画像：每张卡片有这三个平台的直达搜索按钮，复制分享文本后点<strong>“从分享文本导入”</strong>即可自动识别平台并匹配店名。<br>
+        排序来自你贴入的<strong>小红书 / 抖音 / 大众点评 / 美团</strong>内容 + 你的口味画像：每张卡片有平台直达按钮和<strong>“自动搜口碑”</strong>按钮（自动搜索需双击文件夹里的 <code>start.bat</code> 启动本地助手）；复制分享文本后点<strong>“从分享文本导入”</strong>可自动识别平台并匹配店名。<br>
         免费申请 Key：lbs.amap.com → 控制台 → 应用管理 → 创建新应用 → 添加 Key → 服务平台选「Web服务」。<br>
         不填也能用：点地图定位置 + 手动添加店铺 + 导入分享文本，或先“载入示例”看效果。
       </p>
@@ -588,6 +643,7 @@
       <button id="btnImport" class="btn sm" type="button">从分享文本导入</button>
       <button id="btnAdd" class="btn sm" type="button">＋ 手动添加店铺</button>
       <button id="btnDemo" class="btn sm" type="button">载入示例</button>
+      <span id="helperState" class="src" title="“自动搜口碑”需要本地助手（start.bat / node server.js）">检测本地助手中…</span>
     </div>
 
     <div id="status" class="status">默认中心：成都市中心。</div>
@@ -600,6 +656,7 @@
       <button id="zin" type="button" title="放大">＋</button>
       <button id="zout" type="button" title="缩小">－</button>
     </div>
+    <div class="legend" title="推荐分颜色">分数<i class="t85"></i>85+<i class="t70"></i>70+<i class="t55"></i>55+<i class="t40"></i>40+<i class="t0"></i>更低</div>
     <div class="mapfoot">地图数据 © 高德地图 · 点击地图设置搜索中心</div>
   </section>
 </main>
@@ -646,6 +703,24 @@
   </form>
 </dialog>
 
+<dialog id="helperDlg">
+  <form id="helperForm">
+    <h3>需要先启动本地“搜口碑”助手</h3>
+    <p>浏览器不能直接跨域抓平台内容，需要在你电脑上跑一个零依赖的小助手（Node.js）：</p>
+    <ol>
+      <li>打开 <code>food-finder</code> 文件夹</li>
+      <li>双击 <b>start.bat</b>（或在终端执行 <code>node server.js</code>）</li>
+      <li>回到本页点“重试”，再点卡片上的“自动搜口碑”</li>
+    </ol>
+    <p class="hint">助手运行在 <code>http://localhost:8787</code>，保持黑色窗口开着；它启动后也会直接打开本地页面，GitHub Pages 页面同样能连上它。</p>
+    <div class="dlg-actions">
+      <button id="helperClose" class="btn" type="button">先不用</button>
+      <button id="helperRetry" class="btn primary" type="submit">重试</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="config.local.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
