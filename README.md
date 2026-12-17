@@ -18,6 +18,21 @@
 2. **平台直达按钮**：每张卡片有 `小红书 ↗`、`抖音 ↗`、`大众点评 ↗`，点开就是该店在对应平台的搜索结果页。
 3. **从分享文本导入**：在 App 里“复制链接”后的整段文字，粘贴到“从分享文本导入”，自动识别平台（xhslink / 小红书 / douyin / dianping / 美团）、按文本里的店名自动匹配到候选店；匹配不到可选“全部挂到：某家店”。
 
+## 能不能“登录小红书 / 抖音”直接抓？
+
+登录也解决不了：
+- 我们的网页运行在 `chenlaowang.github.io`，浏览器同源策略不允许它读取 `xiaohongshu.com` / `douyin.com` 登录后的页面或接口；你的登录 Cookie 只属于平台自己的域名。
+- 小红书开放平台、抖音开放平台只对商家/企业资质开放，没有“个人用账号授权读取搜索/推荐内容”的功能。
+- 用账号 Cookie 在服务器上爬需要请求签名、验证码、代理池，违反平台条款，账号也容易被风控限流。
+
+所以自动搜口碑走的是公开搜索索引（头条搜索）+ 小助手；平台精准内容靠卡片上的直达按钮和“从分享文本导入”。
+
+## 省事用法
+
+- **已设置 Windows 开机自启**：登录 Windows 时由 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\food-finder-helper.vbs` 静默启动助手（不弹黑窗口），以后直接开网页点“自动搜口碑”即可。想取消就删掉 Start 菜单启动文件夹里的这个 vbs（`Win+R` 输入 `shell:startup` 打开）。
+- 手动启动：双击 `start.bat`（带黑窗口）或 `start-hidden.vbs`（静默，在 `food-finder` 目录运行）；也可以直接打开 `http://127.0.0.1:8787/`（本地页面会自动带上 Key）。
+- **想让任何设备只要打开 github.io 就能点“自动搜口碑”**：需要把 `server.js` 部署到一个公网能访问的 Node 18+ 环境（云服务器 / Render / Railway / 腾讯云托管等），启动命令 `HOST=0.0.0.0 PORT=8787 node server.js`，然后把地址填进仓库的 `config.js`（`backendBase: 'https://你的后端'`）。线上页面就会走这个后端，不再依赖你电脑上的助手。注意：搜索索引可能按地域限流，海外机房访问头条搜索的成功率需要自测。
+
 ## 高德 Key 与隐私
 
 - **不要把 Key 写进 `index.html` / `app.js` 等公开文件**，GitHub Pages 上任何人看源码或网络请求都能拿到并盗用你的配额。
@@ -70,6 +85,8 @@
 - `app.js`：地图、交互、localStorage、高德接口、评价录入/批量导入、自动搜口碑调用
 - `server.js`：本地自动搜口碑助手（零依赖 Node 服务，静态托管 + `/api/evidence`）
 - `start.bat`：Windows 一键启动助手并打开 `http://127.0.0.1:8787/`
+- `start-hidden.vbs`：静默启动助手（不弹黑窗口）
+- `config.js`：公开配置（`backendBase`，以后部署公网后端时填这里）
 - `config.local.js`（仅本机，git 忽略）：本机 Key 配置
 - `engine.test.js`：引擎自测，运行 `node engine.test.js`
 

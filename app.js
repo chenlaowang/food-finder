@@ -8,9 +8,12 @@
   const FLAVORS = ['辣', '清淡', '重口', '甜', '酸', '鲜'];
   const PLATFORMS = ['小红书', '抖音', '大众点评', '美团', 'B站视频', '头条网友', '朋友推荐', '其他'];
   const KEY = { profile: 'fd.profile', radius: 'fd.radius', manual: 'fd.manual', reviews: 'fd.reviews', center: 'fd.center', amapKey: 'fd.amapKey' };
-  // 本地助手（server.js / start.bat）地址；页面若本身由助手提供则用同源
-  const HELPER_BASE = /^https?:\/\/(localhost|127\.0\.0\.1):8787$/.test(location.origin) ? '' : 'http://127.0.0.1:8787';
   const LOCAL_CONFIG = window.FOOD_FINDER_CONFIG || {};
+  // 自动搜口碑后端：默认用本机助手（server.js / start.bat），页面由助手提供时用同源；
+  // 以后若部署了公网后端，在 config.local.js 里写 backendBase: 'https://你的后端' 即可全端免助手使用
+  const HELPER_BASE = LOCAL_CONFIG.backendBase
+    ? String(LOCAL_CONFIG.backendBase).replace(/\/+$/, '')
+    : (/^https?:\/\/(localhost|127\.0\.0\.1):8787$/.test(location.origin) ? '' : 'http://127.0.0.1:8787');
   // 分数颜色分档：≥85 深绿 / ≥70 绿 / ≥55 橙 / ≥40 黄 / 其余灰
   const scoreTier = (s) => s >= 85 ? 't85' : s >= 70 ? 't70' : s >= 55 ? 't55' : s >= 40 ? 't40' : 't0';
   // 默认中心 / 示例数据用 WGS-84 书写，统一转成地图坐标（GCJ-02，与高德瓦片对齐）

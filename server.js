@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = Number(process.env.PORT) || 8787;
-const HOST = '127.0.0.1';
+const HOST = process.env.HOST || '127.0.0.1'; // 部署到云服务器时设 HOST=0.0.0.0；端口用 PORT
 const ROOT = __dirname;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const CACHE_TTL = 30 * 60 * 1000;
