@@ -80,10 +80,12 @@
     const low = s.toLowerCase();
     if (/xhslink\.com|xiaohongshu\.com/.test(low)) return '小红书';
     if (/douyin\.com|iesdouyin/.test(low)) return '抖音';
-    if (/dianping\.com|meituan\.com|meituan\.net/.test(low)) return '大众点评';
-    if (s.includes('小红书') && !s.includes('抖音') && !s.includes('点评')) return '小红书';
+    if (/meituan\.com|meituan\.net/.test(low)) return '美团';
+    if (/dianping\.com/.test(low)) return '大众点评';
+    if (s.includes('小红书') && !s.includes('抖音') && !s.includes('点评') && !s.includes('美团')) return '小红书';
     if (s.includes('抖音')) return '抖音';
     if (s.includes('大众点评') || s.includes('点评')) return '大众点评';
+    if (s.includes('美团')) return '美团';
     return '';
   }
 

@@ -61,6 +61,8 @@ assert.equal(tokyo.lon, 139.76);
 assert.equal(E.detectPlatform('xx发布了一篇小红书笔记 http://xhslink.com/aBc'), '小红书');
 assert.equal(E.detectPlatform('5.28 复制打开抖音 https://v.douyin.com/xyz/'), '抖音');
 assert.equal(E.detectPlatform('【陶德砂锅】 https://www.dianping.com/shop/123'), '大众点评');
+assert.equal(E.detectPlatform('超值套餐 https://www.meituan.com/meishi/123/'), '美团');
+assert.equal(E.detectPlatform('美团上买的券'), '美团');
 assert.equal(E.detectPlatform('今天吃了火锅'), '');
 
 // 高德只提供候选信息：没有平台评价不应拿高分，有平台好评应显著拉分

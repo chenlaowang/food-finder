@@ -9,11 +9,6 @@
   const PLATFORMS = ['小红书', '抖音', '大众点评', '美团', 'B站视频', '头条网友', '朋友推荐', '其他'];
   const KEY = { profile: 'fd.profile', radius: 'fd.radius', manual: 'fd.manual', reviews: 'fd.reviews', center: 'fd.center', amapKey: 'fd.amapKey' };
   const LOCAL_CONFIG = window.FOOD_FINDER_CONFIG || {};
-  // 自动搜口碑后端：默认用本机助手（server.js / start.bat），页面由助手提供时用同源；
-  // 以后若部署了公网后端，在 config.local.js 里写 backendBase: 'https://你的后端' 即可全端免助手使用
-  const HELPER_BASE = LOCAL_CONFIG.backendBase
-    ? String(LOCAL_CONFIG.backendBase).replace(/\/+$/, '')
-    : (/^https?:\/\/(localhost|127\.0\.0\.1):8787$/.test(location.origin) ? '' : 'http://127.0.0.1:8787');
   // 分数颜色分档：≥85 深绿 / ≥70 绿 / ≥55 橙 / ≥40 黄 / 其余灰
   const scoreTier = (s) => s >= 85 ? 't85' : s >= 70 ? 't70' : s >= 55 ? 't55' : s >= 40 ? 't40' : 't0';
   // 默认中心 / 示例数据用 WGS-84 书写，统一转成地图坐标（GCJ-02，与高德瓦片对齐）
@@ -56,11 +51,8 @@
     pois: [],
     selectedId: null,
     expanded: {},
-    autoLoading: {},
     loading: false,
   };
-  let helperReady = false;
-  let pendingAutoId = null;
 
   // 支持 https://.../#key=你的Key 一次性保存到本机浏览器（不写进代码/仓库）
   (function applyHashKey() {
@@ -474,10 +466,6 @@
       parts.push('好评词 ' + sum.posTotal + ' / 差评词 ' + sum.negTotal);
       summaryHtml = '<div class="summary">' + parts.join('　') + '</div>';
     }
-    const autoLoading = !!state.autoLoading[poi.id];
-    const autoBtn = '<button type="button" class="btn sm primary" data-action="auto-fetch" data-id="' + esc(poi.id) + '"' +
-      (autoLoading ? ' disabled' : '') +
-      ' title="自动搜索抖音/小红书/大众点评/美团等平台口碑，并总结关键词与分数">' + (autoLoading ? '搜索中…' : '自动搜口碑') + '</button>';
     let reviewsHtml = '';
     if (reviews.length) {
       reviewsHtml = '<div class="reviews">' + reviews.map((r, i) => {
@@ -498,7 +486,7 @@
       '<div class="reasons">' + reasonsHtml + '</div>' +
       summaryHtml +
       reviewsHtml +
-      '<div class="actions">' + autoBtn + platformLinks +
+      '<div class="actions">' + platformLinks +
       '<button type="button" class="btn sm" data-action="toggle-review" data-id="' + esc(poi.id) + '">' + (expanded ? '收起评价输入' : '＋ 贴入/添加平台评价') + '</button>' +
       (poi.manual ? '<button type="button" class="btn sm danger" data-action="del-poi" data-id="' + esc(poi.id) + '">删除店铺</button>' : '') +
       '</div>' +
@@ -509,8 +497,8 @@
   function emptyHtml() {
     return '<div class="empty">这里还没有结果。<br>' +
       '① 填高德 Key 点“搜索附近美食”，高德只负责找出附近的店名和位置；<br>' +
-      '② 点卡片上的<strong>“自动搜口碑”</strong>一键搜索并总结关键词和分数（需先双击 start.bat 启动本地助手）；<br>' +
-      '③ 也可以点 小红书 / 抖音 / 大众点评 按钮看原文，复制分享文本后用“从分享文本导入”。<br>' +
+      '② 点卡片上的 小红书 / 抖音 / 大众点评 按钮看原文，复制分享文本；<br>' +
+      '③ 点“从分享文本导入”整段粘贴，自动识别平台、匹配店名并重新排序（也支持自己写评价）。<br>' +
       '没有 Key 也可以点地图 + “手动添加店铺”，或先“载入示例”。</div>';
   }
 
@@ -531,9 +519,7 @@
     if (!btn) return;
     const action = btn.dataset.action;
     const id = btn.dataset.id;
-    if (action === 'auto-fetch') {
-      autoFetchEvidence(id);
-    } else if (action === 'select') {
+    if (action === 'select') {
       selectPoi(id, false);
     } else if (action === 'toggle-review') {
       state.expanded[id] = !state.expanded[id];
@@ -812,109 +798,6 @@
   });
 
   /* =========================================================
-     本地“自动搜口碑”助手（server.js，http://localhost:8787）
-     ========================================================= */
-  const helperStateEl = $('#helperState');
-  const helperDlg = $('#helperDlg');
-  const helperForm = $('#helperForm');
-
-  function renderHelperState() {
-    helperStateEl.textContent = helperReady ? '本地助手已连接' : '本地助手未连接 · 点此启动';
-    helperStateEl.title = helperReady
-      ? '“自动搜口碑”可用；保持 start.bat 黑窗口开着'
-      : '点这里查看启动方法（双击 food-finder\\start.bat）';
-    helperStateEl.classList.toggle('ok', helperReady);
-  }
-
-  async function checkHelper() {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 2500);
-      const res = await fetch(HELPER_BASE + '/api/health', { signal: ctrl.signal, cache: 'no-store' });
-      clearTimeout(timer);
-      helperReady = res.ok;
-    } catch (_) {
-      helperReady = false;
-    }
-    renderHelperState();
-    return helperReady;
-  }
-
-  function openHelperDlg() {
-    if (helperDlg.showModal) helperDlg.showModal(); else helperDlg.setAttribute('open', '');
-  }
-  helperStateEl.addEventListener('click', () => {
-    if (helperReady) {
-      setStatus('本地助手已连接（http://127.0.0.1:8787）。直接点卡片上的“自动搜口碑”即可。');
-    } else {
-      openHelperDlg();
-    }
-  });
-  $('#helperClose').addEventListener('click', () => {
-    if (helperDlg.close) helperDlg.close(); else helperDlg.removeAttribute('open');
-  });
-  helperForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const ok = await checkHelper();
-    if (!ok) {
-      setStatus('还没检测到本地助手。先在 food-finder 文件夹双击 start.bat（保持黑窗口开着），再点“重试”。');
-      return;
-    }
-    if (helperDlg.close) helperDlg.close();
-    const id = pendingAutoId;
-    pendingAutoId = null;
-    if (id) autoFetchEvidence(id);
-  });
-
-  async function autoFetchEvidence(id) {
-    const item = state.pois.find(x => x.poi.id === id);
-    if (!item || state.autoLoading[id]) return;
-    if (!helperReady) {
-      const ok = await checkHelper();
-      if (!ok) { pendingAutoId = id; openHelperDlg(); return; }
-    }
-    state.autoLoading[id] = true;
-    renderResults();
-    setStatus('正在自动搜索「' + item.poi.name + '」的平台口碑与探店视频…');
-    let added = 0;
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 30000);
-      const params = new URLSearchParams({ name: item.poi.name });
-      const res = await fetch(HELPER_BASE + '/api/evidence?' + params.toString(), { signal: ctrl.signal, cache: 'no-store' });
-      clearTimeout(timer);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      const items = data.items || [];
-      if (!state.reviews[id]) state.reviews[id] = [];
-      const existed = state.reviews[id];
-      items.forEach(it => {
-        const text = String(it.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-        if (text.length < 4) return;
-        const dup = existed.some(r => r.text.slice(0, 24) === text.slice(0, 24) || (it.url && r.url && r.url === it.url));
-        if (dup) return;
-        existed.push({ platform: it.platform || '其他', text, url: it.url || '', ts: Date.now(), auto: true });
-        added++;
-      });
-      if (added) {
-        store.set(KEY.reviews, state.reviews);
-        setStatus('已自动搜到 ' + added + ' 条口碑/探店内容，并总结出关键词与分数，排名已更新。');
-      } else if (items.length) {
-        setStatus('这些口碑内容之前已经导入过了；点平台直达按钮或贴分享文本可继续补充。');
-      } else if (data.errors && data.errors.length) {
-        setStatus('自动搜索源暂时不可用：' + data.errors.join('；') + '。稍后再试，或改用平台直达按钮 + 从分享文本导入。');
-      } else {
-        setStatus('自动搜索没找到「' + item.poi.name + '」的口碑内容。试试点平台直达按钮，或用“从分享文本导入”。');
-      }
-    } catch (err) {
-      const msg = (err && err.name === 'AbortError') ? '搜索超时，稍后再试' : ((err && err.message) || '网络错误');
-      setStatus('自动搜索失败：' + msg + '。可以再点一次，或改用平台直达按钮 + 从分享文本导入。');
-    }
-    state.autoLoading[id] = false;
-    rerank();
-  }
-
-  /* =========================================================
      示例数据
      ========================================================= */
   function demoData() {
@@ -984,11 +867,8 @@
 
   renderProfile();
   renderKeyState();
-  renderHelperState();
-  checkHelper();
-  setInterval(() => { if (!helperReady) checkHelper(); }, 9000);
   map.setView(state.center.lat, state.center.lon, 15);
   rerank();
   if (state.manual.some(m => m.demo)) $('#btnDemo').textContent = '清除示例';
-  setStatus('默认中心：成都市中心。高德只负责搜出附近店名/位置；排序由卡片上的“自动搜口碑”（需启动本地助手）或贴入的平台内容 + 你的口味决定。可先“载入示例”看效果。');
+  setStatus('默认中心：成都市中心。高德只负责搜出附近店名/位置；排序由你贴入的小红书/抖音/大众点评/美团内容 + 口味画像决定。可先“载入示例”看效果。');
 })();
