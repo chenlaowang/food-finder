@@ -87,6 +87,8 @@
       this.view = { left: 0, top: 0 };
       this.onClick = null;
       this.onMarkerClick = null;
+      this.onUserMove = null;
+      this._moveTimer = 0;
       this.raf = 0;
       this.bind();
       if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(el);
@@ -133,6 +135,11 @@
       if (nz === this.zoom) return;
       this.zoom = nz;
       this.render();
+    }
+
+    // 用户拖动/滚轮缩放后，把地图中心同步给外层（作为新的搜索中心）
+    notifyMove() {
+      if (this.onUserMove) this.onUserMove(this.center.lat, this.center.lon);
     }
 
     setMarkers(list) {
@@ -227,7 +234,7 @@
       const endDrag = (e) => {
         if (!drag) return;
         const d = drag; drag = null;
-        if (d.moved) return;
+        if (d.moved) { this.notifyMove(); return; }
         const rect = this.el.getBoundingClientRect();
         const c = this.project(this.center.lat, this.center.lon);
         const ll = this.unproject(c.x - this.w / 2 + (e.clientX - rect.left), c.y - this.h / 2 + (e.clientY - rect.top));
@@ -247,6 +254,8 @@
         const np = this.project(anchor.lat, anchor.lon);
         this.center = this.unproject(np.x - mx + this.w / 2, np.y - my + this.h / 2);
         this.render();
+        clearTimeout(this._moveTimer);
+        this._moveTimer = setTimeout(() => this.notifyMove(), 250);
       }, { passive: false });
     }
   }
@@ -309,7 +318,14 @@
 
   map.onClick = (lat, lon) => {
     setCenter(lat, lon);
-    setStatus('搜索中心已设在地图上选中的位置（' + lat.toFixed(4) + ', ' + lon.toFixed(4) + '）。点“搜索附近美食”，或直接“手动添加店铺”。');
+    setStatus('搜索中心已设在地图上选中的位置（' + lat.toFixed(4) + ', ' + lon.toFixed(4) + '），并已记住。点“搜索附近美食”，或直接“手动添加店铺”。');
+  };
+
+  // 拖动/滚轮缩放地图：地图中心就是搜索中心，实时保存到本机（下次打开仍在这里）
+  map.onUserMove = (lat, lon) => {
+    state.center = { lat, lon };
+    store.set(KEY.center, state.center);
+    setStatus('搜索中心已移到地图中心（已记住，下次打开还是这里）。点“搜索附近美食”按这个位置查。');
   };
 
   function selectPoi(id, scroll) {
@@ -326,6 +342,9 @@
     const mp = map.project(item.poi.lat, item.poi.lon);
     const sx = mp.x - cp.x + map.w / 2, sy = mp.y - cp.y + map.h / 2;
     if (sx < 30 || sy < 30 || sx > map.w - 30 || sy > map.h - 30) {
+      // 自动平移到这家店时，搜索中心跟随地图中心一起更新，避免准星和实际搜索位置不一致
+      state.center = { lat: item.poi.lat, lon: item.poi.lon };
+      store.set(KEY.center, state.center);
       map.setView(item.poi.lat, item.poi.lon, map.zoom);
     }
   }
