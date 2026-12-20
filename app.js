@@ -7,7 +7,15 @@
   const CUISINES = ['川菜', '湘菜', '粤菜', '火锅', '烧烤', '日料', '韩餐', '西餐', '东南亚', '西北', '面食', '小吃', '海鲜', '素食', '咖啡', '甜品'];
   const FLAVORS = ['辣', '清淡', '重口', '甜', '酸', '鲜'];
   const PLATFORMS = ['小红书', '抖音', '大众点评', '美团', 'B站视频', '头条网友', '朋友推荐', '其他'];
-  const KEY = { profile: 'fd.profile', radius: 'fd.radius', manual: 'fd.manual', reviews: 'fd.reviews', center: 'fd.center', amapKey: 'fd.amapKey' };
+  const KEY = {
+    profile: 'fd.profile', radius: 'fd.radius', manual: 'fd.manual', reviews: 'fd.reviews',
+    center: 'fd.center', amapKey: 'fd.amapKey', searchProvider: 'fd.searchProvider', searchKey: 'fd.searchKey',
+  };
+  // 浏览器可直接调用的搜索 API（都已验证支持跨域 CORS）：用它们搜被收录的小红书/抖音/点评/美团页面
+  const SEARCH_API = {
+    bocha: 'https://api.bochaai.com/v1/web-search',
+    serper: 'https://google.serper.dev/search',
+  };
   const LOCAL_CONFIG = window.FOOD_FINDER_CONFIG || {};
   // 分数颜色分档：≥85 深绿 / ≥70 绿 / ≥55 橙 / ≥40 黄 / 其余灰
   const scoreTier = (s) => s >= 85 ? 't85' : s >= 70 ? 't70' : s >= 55 ? 't55' : s >= 40 ? 't40' : 't0';
@@ -51,8 +59,13 @@
     pois: [],
     selectedId: null,
     expanded: {},
+    searchProvider: store.get(KEY.searchProvider, '') || '',
+    searchKey: String(store.get(KEY.searchKey, '') || '').trim(),
+    autoLoading: {},
+    autoCache: {},
     loading: false,
   };
+  let pendingAutoId = null;
 
   // 支持 https://.../#key=你的Key 一次性保存到本机浏览器（不写进代码/仓库）
   (function applyHashKey() {
@@ -389,6 +402,21 @@
     keyStateEl.textContent = state.amapKey ? '已设置' : '未设置';
   });
 
+  const searchProviderEl = $('#searchProvider');
+  const searchKeyEl = $('#searchKey');
+  function renderSearchSettings() {
+    searchProviderEl.value = state.searchProvider || '';
+    searchKeyEl.value = state.searchKey || '';
+  }
+  searchProviderEl.addEventListener('change', () => {
+    state.searchProvider = searchProviderEl.value;
+    store.set(KEY.searchProvider, state.searchProvider);
+  });
+  searchKeyEl.addEventListener('input', () => {
+    state.searchKey = searchKeyEl.value.trim();
+    store.set(KEY.searchKey, state.searchKey);
+  });
+
   document.addEventListener('click', (e) => {
     const chipEl = e.target.closest('.chip[data-tag]');
     if (!chipEl) return;
@@ -485,6 +513,10 @@
       parts.push('好评词 ' + sum.posTotal + ' / 差评词 ' + sum.negTotal);
       summaryHtml = '<div class="summary">' + parts.join('　') + '</div>';
     }
+    const autoLoading = !!state.autoLoading[poi.id];
+    const autoBtn = '<button type="button" class="btn sm primary" data-action="auto-fetch" data-id="' + esc(poi.id) + '"' +
+      (autoLoading ? ' disabled' : '') +
+      ' title="自动搜索小红书/抖音/大众点评/美团被收录的页面，并总结关键词与分数（需要搜索 API Key）">' + (autoLoading ? '搜索中…' : '自动搜平台评价') + '</button>';
     let reviewsHtml = '';
     if (reviews.length) {
       reviewsHtml = '<div class="reviews">' + reviews.map((r, i) => {
@@ -505,7 +537,7 @@
       '<div class="reasons">' + reasonsHtml + '</div>' +
       summaryHtml +
       reviewsHtml +
-      '<div class="actions">' + platformLinks +
+      '<div class="actions">' + autoBtn + platformLinks +
       '<button type="button" class="btn sm" data-action="toggle-review" data-id="' + esc(poi.id) + '">' + (expanded ? '收起评价输入' : '＋ 贴入/添加平台评价') + '</button>' +
       (poi.manual ? '<button type="button" class="btn sm danger" data-action="del-poi" data-id="' + esc(poi.id) + '">删除店铺</button>' : '') +
       '</div>' +
@@ -516,8 +548,8 @@
   function emptyHtml() {
     return '<div class="empty">这里还没有结果。<br>' +
       '① 填高德 Key 点“搜索附近美食”，高德只负责找出附近的店名和位置；<br>' +
-      '② 点卡片上的 小红书 / 抖音 / 大众点评 按钮看原文，复制分享文本；<br>' +
-      '③ 点“从分享文本导入”整段粘贴，自动识别平台、匹配店名并重新排序（也支持自己写评价）。<br>' +
+      '② 点卡片上的 <strong>“自动搜平台评价”</strong>，直接抓取小红书/抖音/大众点评/美团被收录的页面并总结关键词与分数（需在“数据源设置”填一个搜索 API Key：博查或 Serper）；<br>' +
+      '③ 或点卡片上的 小红书 / 抖音 / 大众点评 按钮看原文，复制分享文本后用“从分享文本导入”整段粘贴，自动识别平台并匹配店名。<br>' +
       '没有 Key 也可以点地图 + “手动添加店铺”，或先“载入示例”。</div>';
   }
 
@@ -538,7 +570,9 @@
     if (!btn) return;
     const action = btn.dataset.action;
     const id = btn.dataset.id;
-    if (action === 'select') {
+    if (action === 'auto-fetch') {
+      autoFetchEvidence(id);
+    } else if (action === 'select') {
       selectPoi(id, false);
     } else if (action === 'toggle-review') {
       state.expanded[id] = !state.expanded[id];
@@ -817,6 +851,197 @@
   });
 
   /* =========================================================
+     自动搜平台评价（搜索 API：博查 Bocha / Serper，网页直接调用）
+     ========================================================= */
+  function platformFromUrl(url, siteName) {
+    const s = (String(url || '') + ' ' + String(siteName || '')).toLowerCase();
+    if (/xiaohongshu\.com|xhslink\.com/.test(s)) return '小红书';
+    if (/douyin\.com|iesdouyin/.test(s)) return '抖音';
+    if (/dianping\.com/.test(s)) return '大众点评';
+    if (/meituan\.com|meituan\.net/.test(s)) return '美团';
+    if (/bilibili\.com/.test(s)) return 'B站视频';
+    if (/toutiao\.com/.test(s)) return '头条网友';
+    return '综合';
+  }
+
+  function autoApiError(provider, status, data) {
+    const code = data && (data.code || (data.error && data.error.code));
+    const msg = (data && (data.msg || data.message || (data.error && data.error.message))) || '';
+    const label = provider === 'bocha' ? '博查' : 'Serper';
+    if (status === 401 || status === 403 || code === 401 || code === 403 || /invalid api key|unauthorized|无效/i.test(String(msg))) {
+      return 'API Key 无效或没有权限，请到“数据源设置”检查 ' + label + ' 的 Key';
+    }
+    if (status === 429 || code === 429) return '调用太频繁或额度用完了，稍后再试';
+    return label + ' 返回错误' + (msg ? '：' + msg : (status ? '（HTTP ' + status + '）' : ''));
+  }
+
+  async function fetchBochaEvidence(name, key) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    let res, data;
+    try {
+      res = await fetch(SEARCH_API.bocha, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({
+          query: name + ' 评价 推荐 探店',
+          freshness: 'noLimit',
+          summary: true,
+          count: 20,
+          include: 'xiaohongshu.com|douyin.com|dianping.com|meituan.com',
+        }),
+        signal: ctrl.signal,
+      });
+      data = await res.json().catch(() => ({}));
+    } finally { clearTimeout(timer); }
+    if (!res.ok || (data && data.code && data.code !== 200)) throw new Error(autoApiError('bocha', res.status, data));
+    const pages = (((data.data || {}).webPages || {}).value) || [];
+    return pages.map(p => ({
+      platform: platformFromUrl(p.url, p.siteName),
+      text: ((p.name || '') + '。' + (p.summary || p.snippet || '')).trim(),
+      url: p.url || '',
+    }));
+  }
+
+  async function fetchSerperEvidence(name, key) {
+    const queries = [
+      'site:xiaohongshu.com "' + name + '" 评价',
+      'site:douyin.com "' + name + '" 探店',
+      '(site:dianping.com OR site:meituan.com) "' + name + '"',
+    ];
+    const lists = await Promise.all(queries.map(async (q) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      let res, data;
+      try {
+        res = await fetch(SEARCH_API.serper, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-API-KEY': key },
+          body: JSON.stringify({ q, gl: 'cn', hl: 'zh-cn', num: 10 }),
+          signal: ctrl.signal,
+        });
+        data = await res.json().catch(() => ({}));
+      } finally { clearTimeout(timer); }
+      if (!res.ok) throw new Error(autoApiError('serper', res.status, data));
+      return (data.organic || []).map(o => ({
+        platform: platformFromUrl(o.link),
+        text: ((o.title || '') + '。' + (o.snippet || '')).trim(),
+        url: o.link || '',
+      }));
+    }));
+    return [].concat(...lists);
+  }
+
+  function pickAutoEvidence(name, items) {
+    const tokens = [...new Set([
+      String(name || '').trim(),
+      String(name || '').replace(/[（(][^）)]*[）)]/g, '').trim(),
+    ])].filter(t => t.length >= 2);
+    const seen = new Set();
+    const candidates = [];
+    (items || []).forEach(it => {
+      const text = String(it.text || '').replace(/\s+/g, ' ').replace(/\s*(首页|反馈)\s*$/, '').trim();
+      if (text.length < 6) return;
+      const key = text.slice(0, 24);
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push({ platform: it.platform || '综合', text: text.slice(0, 320), url: /^https?:\/\//i.test(it.url || '') ? it.url : '' });
+    });
+    let picked = candidates.filter(c => !tokens.length || tokens.some(t => c.text.includes(t)));
+    if (!picked.length) picked = candidates; // 搜索关键词已带店名，结果不含完整店名时仍保留
+    const perPlatform = {};
+    return picked.filter(c => {
+      if ((perPlatform[c.platform] || 0) >= 6) return false;
+      perPlatform[c.platform] = (perPlatform[c.platform] || 0) + 1;
+      return true;
+    }).slice(0, 18);
+  }
+
+  const autoDlg = $('#autoDlg');
+  const autoForm = $('#autoForm');
+  function openAutoDlg() {
+    const el = autoForm.elements;
+    el['provider'].value = state.searchProvider || 'bocha';
+    el['key'].value = state.searchKey || '';
+    if (autoDlg.showModal) autoDlg.showModal(); else autoDlg.setAttribute('open', '');
+  }
+  $('#autoCancel').addEventListener('click', () => { if (autoDlg.close) autoDlg.close(); else autoDlg.removeAttribute('open'); });
+  autoForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const el = autoForm.elements;
+    const provider = el['provider'].value;
+    const key = el['key'].value.trim();
+    if (!key) return;
+    state.searchProvider = provider;
+    state.searchKey = key;
+    store.set(KEY.searchProvider, provider);
+    store.set(KEY.searchKey, key);
+    renderSearchSettings();
+    if (autoDlg.close) autoDlg.close();
+    const id = pendingAutoId;
+    pendingAutoId = null;
+    if (id) autoFetchEvidence(id);
+  });
+
+  async function autoFetchEvidence(id) {
+    const item = state.pois.find(x => x.poi.id === id);
+    if (!item || state.autoLoading[id]) return;
+    if (!state.searchProvider || !state.searchKey) {
+      pendingAutoId = id;
+      openAutoDlg();
+      return;
+    }
+    const providerName = state.searchProvider === 'bocha' ? '博查' : 'Serper';
+    const cacheKey = state.searchProvider + '|' + item.poi.name;
+    const cached = state.autoCache[cacheKey];
+    let rawItems;
+    let fromCache = false;
+    if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+      rawItems = cached.items;
+      fromCache = true;
+    } else {
+      state.autoLoading[id] = true;
+      renderResults();
+      setStatus('正在通过 ' + providerName + ' 搜索「' + item.poi.name + '」在小红书/抖音/大众点评/美团的内容…');
+      try {
+        rawItems = state.searchProvider === 'bocha'
+          ? await fetchBochaEvidence(item.poi.name, state.searchKey)
+          : await fetchSerperEvidence(item.poi.name, state.searchKey);
+        state.autoCache[cacheKey] = { ts: Date.now(), items: rawItems };
+      } catch (err) {
+        state.autoLoading[id] = false;
+        const msg = (err && err.name === 'AbortError') ? '搜索超时，稍后再试' : ((err && err.message) || '网络错误');
+        setStatus('自动搜平台评价失败：' + msg + '。可以检查“数据源设置”里的搜索 API Key，或改用平台直达 + 从分享文本导入。');
+        rerank();
+        return;
+      }
+    }
+    const picked = pickAutoEvidence(item.poi.name, rawItems || []);
+    if (!state.reviews[id]) state.reviews[id] = [];
+    const existed = state.reviews[id];
+    const pfCount = {};
+    let added = 0;
+    picked.forEach(it => {
+      const dup = existed.some(r => r.text.slice(0, 24) === it.text.slice(0, 24) || (it.url && r.url && r.url === it.url));
+      if (dup) return;
+      existed.push({ platform: it.platform || '综合', text: it.text, url: it.url || '', ts: Date.now(), auto: true });
+      added++;
+      pfCount[it.platform] = (pfCount[it.platform] || 0) + 1;
+    });
+    state.autoLoading[id] = false;
+    if (added) {
+      store.set(KEY.reviews, state.reviews);
+      const pfText = Object.keys(pfCount).map(k => k + ' ' + pfCount[k]).join(' / ');
+      setStatus('已自动搜到 ' + added + ' 条平台内容（' + pfText + '）' + (fromCache ? '（10 分钟内缓存）' : '') + '，关键词与分数已更新。');
+    } else if (picked.length) {
+      setStatus('搜到的平台内容之前已经导入过了；可点平台直达按钮看原文补充。');
+    } else {
+      setStatus('搜索 API 没有返回「' + item.poi.name + '」在小红书/抖音/大众点评/美团的相关页面。可以换个更完整的店名，或用平台直达 + 从分享文本导入。');
+    }
+    rerank();
+  }
+
+  /* =========================================================
      示例数据
      ========================================================= */
   function demoData() {
@@ -886,6 +1111,7 @@
 
   renderProfile();
   renderKeyState();
+  renderSearchSettings();
   map.setView(state.center.lat, state.center.lon, 15);
   rerank();
   if (state.manual.some(m => m.demo)) $('#btnDemo').textContent = '清除示例';

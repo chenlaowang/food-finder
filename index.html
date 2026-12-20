@@ -208,6 +208,22 @@
     outline: none;
   }
   #amapKey:focus { border-color: var(--accent); }
+  .searchkey-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .searchkey-row select, .searchkey-row input {
+    flex: 1 1 160px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid #e2d8cb;
+    border-radius: 9px;
+    font-size: 13px;
+    background: #fffdfa;
+    color: var(--ink);
+    outline: none;
+  }
+  .searchkey-row select:focus, .searchkey-row input:focus { border-color: var(--accent); }
+  .hint a { color: #2f6fed; text-decoration: none; }
+  .hint a:hover { text-decoration: underline; }
   details.profile summary .src { margin-left: auto; font-weight: 400; }
   details.profile summary::before { flex: 0 0 auto; }
 
@@ -546,6 +562,30 @@
   #importForm select { height: 36px; }
   #importForm textarea { resize: vertical; line-height: 1.5; }
   #importForm select:focus, #importForm textarea:focus { border-color: var(--accent); }
+  dialog#autoDlg {
+    border: 0;
+    border-radius: 16px;
+    padding: 0;
+    width: min(470px, calc(100vw - 32px));
+    box-shadow: 0 18px 50px rgba(40, 25, 10, .28);
+    color: var(--ink);
+  }
+  dialog#autoDlg::backdrop { background: rgba(30, 20, 10, .38); }
+  #autoForm { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; }
+  #autoForm h3 { margin: 0; font-size: 17px; }
+  #autoForm label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  #autoForm select, #autoForm input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid #e2d8cb;
+    border-radius: 9px;
+    font-size: 13px;
+    background: #fffdfa;
+    color: var(--ink);
+    font-family: inherit;
+    outline: none;
+  }
+  #autoForm select:focus, #autoForm input:focus { border-color: var(--accent); }
 
   /* ---------- 窄屏 ---------- */
   @media (max-width: 840px) {
@@ -615,11 +655,21 @@
         <label for="amapKey">高德开放平台 · Web 服务 Key</label>
         <input id="amapKey" type="text" placeholder="粘贴你的高德 Web服务 Key" autocomplete="off" spellcheck="false">
       </div>
+      <div class="field">
+        <label for="searchProvider">自动搜平台评价 · 搜索 API Key（可选，二选一）</label>
+        <div class="searchkey-row">
+          <select id="searchProvider">
+            <option value="">未启用（用平台直达 + 分享文本导入）</option>
+            <option value="bocha">博查 Bocha（国内，推荐）</option>
+            <option value="serper">Serper · Google</option>
+          </select>
+          <input id="searchKey" type="text" placeholder="粘贴 API Key，只存本机浏览器" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
       <p class="hint">
-        高德只用来<strong>搜出附近的店名和位置</strong>（候选发现），高德评分/推荐不参与排序。<br>
-        排序来自你贴入的<strong>小红书 / 抖音 / 大众点评 / 美团</strong>内容 + 你的口味画像：每张卡片有平台直达按钮，复制分享文本后点<strong>“从分享文本导入”</strong>可自动识别平台并匹配店名。<br>
-        免费申请 Key：lbs.amap.com → 控制台 → 应用管理 → 创建新应用 → 添加 Key → 服务平台选「Web服务」。<br>
-        不填也能用：点地图定位置 + 手动添加店铺 + 导入分享文本，或先“载入示例”看效果。
+        高德只用来<strong>搜出附近的店名和位置</strong>（候选发现），高德评分/推荐不参与排序。免费申请：lbs.amap.com → 控制台 → 应用管理 → 创建新应用 → 添加 Key → 服务平台选「Web服务」。<br>
+        填了上面的<strong>搜索 API Key</strong>后，每张卡片会出现 <strong>“自动搜平台评价”</strong>：点一下直接搜<strong>小红书 / 抖音 / 大众点评 / 美团</strong>被搜索引擎收录的页面标题和摘要，自动总结关键词、计入分数（网页直接调用，不需要本地助手或服务器）。Key 申请：<a href="https://open.bochaai.com" target="_blank" rel="noopener">open.bochaai.com</a>（博查，注册送免费额度）或 <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a>（Google 账号，注册送 2500 次）。<br>
+        不填也能用：点卡片上的平台直达按钮看原文，复制分享文本后点<strong>“从分享文本导入”</strong>，或点地图 + 手动添加店铺，或先“载入示例”。
       </p>
     </details>
 
@@ -682,6 +732,26 @@
     <div class="dlg-actions">
       <button id="importCancel" class="btn" type="button">取消</button>
       <button class="btn primary" type="submit">导入并重新排序</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="autoDlg">
+  <form id="autoForm">
+    <h3>自动搜平台评价 · 需要一个搜索 API Key</h3>
+    <p class="hint" style="margin:0">小红书、抖音、大众点评、美团没有免费的个人开放接口。这个功能通过搜索 API 抓取这些平台<strong>被搜索引擎收录的页面标题和摘要</strong>（不是登录后的全部评论），由网页直接调用，不需要本地助手或服务器。</p>
+    <label>搜索 API（二选一）
+      <select name="provider">
+        <option value="bocha">博查 Bocha（国内，推荐；open.bochaai.com 注册送免费额度）</option>
+        <option value="serper">Serper · Google（serper.dev 注册，送 2500 次）</option>
+      </select>
+    </label>
+    <label>API Key（只保存在本机浏览器，不会上传）
+      <input name="key" type="text" required placeholder="粘贴你的 API Key" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="dlg-actions">
+      <button id="autoCancel" class="btn" type="button">先不用</button>
+      <button class="btn primary" type="submit">保存并搜索</button>
     </div>
   </form>
 </dialog>
